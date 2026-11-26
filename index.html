@@ -91,6 +91,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,.row:focus-visible
 #ckSum,#ckFilter,#ckBody{max-width:900px}
 @media (min-width:561px){#ckBody .ck19-in[data-row^="pick"]{grid-template-columns:minmax(0,1fr) 340px}}
 @media (max-width:560px){#ckBody .ck19-in[data-row^="pick"]{grid-template-columns:1fr}}
+.ck23-ex{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:2px solid #d99a1e;border-radius:12px;padding:10px 14px;margin:0 0 12px;background:var(--card)}.ck23-ex b{color:#d99a1e}.ck23-ex button{font:inherit;font-weight:700;border:1px solid var(--line);border-radius:8px;padding:9px 14px;background:var(--card2);color:var(--fg);cursor:pointer}
 .ck22-src{font-size:12px;color:var(--muted);text-align:right;padding:2px 0 8px}
 .ck22-real{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--cy);border-radius:12px;padding:10px 14px;margin:0 0 12px;background:var(--card)}.ck22-real b{color:var(--cy)}.ck22-real button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:9px 14px;background:var(--cy);color:#06202c;cursor:pointer}
 @media (min-width:561px){#ckBody .ck19-in{grid-template-columns:minmax(0,1fr) 220px}#ckBody .ck19-bar{min-width:220px}}
@@ -1511,7 +1512,7 @@ function ckSheet(){ensureV18();const E=ckEvaluate();if(!E.entered)return '<h2>De
 
 function validState(){const isO=o=>o&&typeof o==='object'&&!Array.isArray(o),isA=a=>Array.isArray(a)&&a.every(isO);if(!isA(st.loads)||!isA(st.safety)||!isA(st.equip)||!st.plan||!isA(st.plan.pieces))throw new Error('lists');['battery','station','array','ctl','vehicle','inv','drive','shore','runs','ac','water'].forEach(k=>{if(!isO(st[k]))throw new Error(k);});calc();runList();branchList();weightItems();invNeed();const keepV=view;try{['overview','battery','power','wiring','weight','water','check'].forEach(v=>{view=v;render();});}finally{view=keepV;}}
 
-// ===== v22: Check My Design, d7 layout with part pickers (built on v19/v20) (MPPT style, Pass / Fail) =====
+// ===== v23: Check My Design, d7 layout with part pickers and a filled example (built on v22) (MPPT style, Pass / Fail) =====
 // Generic pieces (status table, bar text, card renderer) are kept separate from the van rows so other check tools can reuse them.
 const CK19_ST={fail:{w:'Fail',i:'✕',c:'f'},ok:{w:'Pass',i:'✓',c:'p'},warn:{w:'Review',i:'!',c:'r'},need:{w:'Needs value',i:'?',c:'n'},hand:{w:'Hand check',i:'?',c:'n'},na:{w:'Does not apply',i:'–',c:'x'}};
 const ck19Kind=r=>r.st==='cv'?((r.miss&&r.miss.length)?'need':'hand'):r.st;
@@ -1612,7 +1613,7 @@ function ck19Summary(E,cards,by){const{cnt,unconf}=E;const stale=E.stale;
  else{cls='p';txt='Pass: every entered part passes the checked rules.';}
  const links=prob.slice(0,3).map(c=>{const v=ck19Verdict(by[c.key]);return `<li><a href="#ckc_${esc(c.key)}" data-go="${esc(c.key)}">${esc(c.title)}</a>: ${esc(v.chip)}</li>`;}).join('')+(prob.length>3?`<li>+ ${prob.length-3} more below</li>`:'');
  return `<div class="ck19-sum ck19-s${cls}"><b class="ck19-st">${esc(txt)}</b>${links?`<ul>${links}</ul>`:''}${stale?`<div class="ck-stale">Your design changed since you copied it on ${esc(fmtDate(st.check.snapAt))}: ${stale} value${stale>1?'s':''} differ. <button class="g" type="button" id="ckUpd">Update copied values</button> (only fields you have not edited)</div>`:''}<span class="note">${parts.length} parts · ${pass.length} pass. This is not an inspection; it checks only what you enter.</span></div>`;}
-function renderCheck(){ensureV18();ck22Clean();const c=st.check;if(c.shore.has==='1'&&!c.ac.shoreFeed)c.ac.shoreFeed={name:'Shore inlet to AC panel (feeder)',outlet:'0'};if(c.inv.has==='1'&&!c.ac.invFeed)c.ac.invFeed={name:'Inverter AC output to AC panel (feeder)',outlet:'0'};
+function renderCheck(){ensureV18();ck22Clean();ck23Auto();const c=st.check;if(c.shore.has==='1'&&!c.ac.shoreFeed)c.ac.shoreFeed={name:'Shore inlet to AC panel (feeder)',outlet:'0'};if(c.inv.has==='1'&&!c.ac.invFeed)c.ac.invFeed={name:'Inverter AC output to AC panel (feeder)',outlet:'0'};
  const E=ckEvaluate(),cards=ck19Cards(),by=ck19Group(E,cards);
  if(by.other.length)cards.push({key:'other',title:CK19_TITLE.other,fields:[]});
  document.querySelectorAll('#ckFilter button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===ckFilter));
@@ -1622,7 +1623,7 @@ function renderCheck(){ensureV18();ck22Clean();const c=st.check;if(c.shore.has==
  ck22Scan(cards);$('ckSum').innerHTML=ck19Summary(E,cards,by);
  const show=cards.filter(cd=>ckFilter!=='prob'||['fail','need','hand','warn'].includes(ck19Worst(by[cd.key]||[])));
  const orph=Object.keys(c.runs).filter(k=>k.startsWith('br_')&&!new Set([...(st.loads||[]).map(l=>'br_'+l.id),...planLoads(true).map(l=>'br_'+l.id)]).has(k));
- $('ckBody').innerHTML=`${Object.keys(c.unconf).some(p=>CK22_REAL.test(p))?`<div class="ck22-real"><span>Cable lengths, panel counts and load currents come from your design screens. <b>Are they your real van?</b> Other copied values stay "not confirmed" until you type or pick them.</span><button type="button" id="ck22Real">These are my real van numbers</button></div>`:''}${show.map(cd=>ck19CardHtml(cd,by[cd.key]||[])).join('')||'<div class="note">No problems to show. Choose "All parts" to see every part.</div>'}${ckFilter==='prob'&&show.length<cards.length?`<div class="note" style="text-align:center;margin:8px 0">+ ${cards.length-show.length} more parts that pass</div>`:''}${orph.length?`<div class="note" style="color:var(--warn)">${orph.length} saved cable entr${orph.length>1?'ies are':'y is'} for loads removed from your design. <button class="x" type="button" id="ckOrph">Remove ${orph.length>1?'them':'it'}</button></div>`:''}<div class="form ck19-tb"><button class="g" type="button" id="ckAddArr">Add a solar array</button><button class="g" type="button" id="ckAddRun">Add a run (heater, extra device, anything on the busbar or fuse block)</button><button class="g" type="button" id="ckAddAc">Add an AC circuit</button></div>`;
+ $('ckBody').innerHTML=`${ck22P().example?`<div class="ck23-ex"><span><b>Example check:</b> sample values, not your van. Change any part to try your own, or start clean.</span><button type="button" id="ck23Clear">Clear example</button></div>`:''}${Object.keys(c.unconf).some(p=>CK22_REAL.test(p))?`<div class="ck22-real"><span>Cable lengths, panel counts and load currents come from your design screens. <b>Are they your real van?</b> Other copied values stay "not confirmed" until you type or pick them.</span><button type="button" id="ck22Real">These are my real van numbers</button></div>`:''}${show.map(cd=>ck19CardHtml(cd,by[cd.key]||[])).join('')||'<div class="note">No problems to show. Choose "All parts" to see every part.</div>'}${ckFilter==='prob'&&show.length<cards.length?`<div class="note" style="text-align:center;margin:8px 0">+ ${cards.length-show.length} more parts that pass</div>`:''}${orph.length?`<div class="note" style="color:var(--warn)">${orph.length} saved cable entr${orph.length>1?'ies are':'y is'} for loads removed from your design. <button class="x" type="button" id="ckOrph">Remove ${orph.length>1?'them':'it'}</button></div>`:''}<div class="form ck19-tb"><button class="g" type="button" id="ckAddArr">Add a solar array</button><button class="g" type="button" id="ckAddRun">Add a run (heater, extra device, anything on the busbar or fuse block)</button><button class="g" type="button" id="ckAddAc">Add an AC circuit</button></div>`;
  ck19Bind();ck22Bind();}
 function renderCkResults(){const E=ckEvaluate(),cards=ck19Cards(),by=ck19Group(E,cards);if(by.other.length)cards.push({key:'other',title:CK19_TITLE.other,fields:[]});
  if(!E.entered&&!ck19Manual){renderCheck();return E;}
@@ -1740,7 +1741,7 @@ const CK22_REAL=/^(runs\.[^.]+\.(len|loadA)|arr\.[^.]+\.(S|P))$/;
 function ck22Bind(){const B=$('ckBody');if(!B)return;const c=st.check;
  B.querySelectorAll('[data-pkb]').forEach(el=>el.onchange=()=>{const L=ck22P().lib;const pk=el.dataset.pkb;L[pk]={b:el.value.slice(0,40),id:''};save();renderCheck();});
  B.querySelectorAll('[data-pkm]').forEach(el=>el.onchange=()=>{const L=ck22P().lib;const pk=el.dataset.pkm,g=ck22Get(pk);if(el.value==='other'||el.value===''){L[pk]={b:el.value==='other'?'other':g.b,id:''};}else{L[pk]={b:g.b,id:el.value.slice(0,60)};ck22Fill(pk,el.dataset.cat,el.dataset.base,el.value);}save();renderCheck();});
- const rb=$('ck22Real');if(rb)rb.onclick=()=>{Object.keys(c.unconf).forEach(p=>{if(CK22_REAL.test(p))delete c.unconf[p];});save();renderCheck();};}
+ const cx=$('ck23Clear');if(cx)cx.onclick=ck23Clear;const rb=$('ck22Real');if(rb)rb.onclick=()=>{Object.keys(c.unconf).forEach(p=>{if(CK22_REAL.test(p))delete c.unconf[p];});save();renderCheck();};}
 // card fields with the pickers placed in front of the boxes they fill
 function ck22Cards(L){L.forEach(cd=>{const F=cd.fields;
   if(cd.key==='bat')F.unshift({pick:'bat',cat:'bat',base:'bat.'});
@@ -1753,6 +1754,30 @@ function ck22Cards(L){L.forEach(cd=>{const F=cd.fields;
   else if(/^run_/.test(cd.key)){const key=cd.key.slice(4),base='runs.'+key+'.';const it=F.findIndex(x=>x.p===base+'ftype');const r=(ckRunDefs().find(q=>q.key===key)||{});
    if(it>=0&&r.kind!=='pv'){F.splice(it,0,{pick:base+'fuse',cat:'fuse',base,grp:'Fuse',lab:'Fuse brand'});F[it+1].grp='';}}});
  return L;}
+
+// ===== v23: filled example on first open of Check My Design =====
+function ck23Example(){st.check={};ensureV18();ckCopy(false);const c=st.check,P=ck22P();c.unconf={};P.lib={};P.est={};P.typed={};
+ const m=ckSuggest();Object.keys(m).forEach(p=>{if(/\.(awg|fuseA)$/.test(p))ckSet(p,m[p]);});
+ Object.assign(c.sys,{aio:'0',cold:'-10',coldU:'C',multiInv:'0',allListed:'1'});Object.assign(c.bat,{ser:'1',par:'2',ltCut:'1',heated:'1'});
+ Object.assign(c.inv,{has:'1',ltc:'10.5',surgeS:'2',ngSwitch:'1',dcA:'230'});Object.assign(c.hw,{posBusA:'600',negBusA:'600',shuntA:'500',swA:'600',swV:'48',fbA:'100',fbCircA:'30'});
+ Object.assign(c.alt,{mode:'dcdc',starterChem:'lead',inA:'50',altA:'220',starterIsc:'6000'});Object.assign(c.shore,{has:'1',sepChg:'0',inletA:'30',gen:'0'});
+ Object.keys(c.arr).forEach(id=>{c.arr[id].modVmax='600';});
+ Object.keys(c.runs).forEach(k=>{const r=c.runs[k];const pv=k.startsWith('pv_');r.cond=pv?'pv':'m105';r.bund=r.bund||'3';if(k==='neg'||k==='chas')return;r.eng='0';r.ftype=pv?'brk':(k==='main'?'classt':'mega');r.holderA='400';r.fuseV=pv?'600':'58';r.aic='20';r.dist='5';r.sheath='0';r.direct='0';if(pv){r.termC='75';r.dcRated='1';}if(k.startsWith('br_'))r.ftype='atc';});
+ ['main','neg','chas'].forEach(k=>{if(c.runs[k])c.runs[k].bund='1';});c.runs.invgnd=c.runs.invgnd||{};c.runs.invgnd.awg='8';
+ c.ac.x1={name:'Outlets',brk:'20',awg:'12',outlet:'1',gfci:'1'};
+ const pick=(pk,b,id,cat,base)=>{P.lib[pk]={b,id};ck22Fill(pk,cat,base,id);};
+ pick('bat','Battle Born','bb.bb10012','bat','bat.');pick('inv','Victron','vic.mp12-2000-120','inv','inv.');
+ Object.keys(c.arr).forEach(id=>{const B='arr.'+id+'.';pick(B+'pnl','Renogy','ren.rsp200dc','pnl',B);pick(B+'ctl','Victron','vic.ss150-45','ctl',B);});
+ pick('alt','Renogy','ren.rbc40d1u','dcdc','alt.');
+ if(c.runs.main)pick('runs.main.fuse','Blue Sea','bs.classt','fuse','runs.main.');
+ const T=(p,v)=>{ckSet(p,v);P.typed[p]=true;};
+ T('inv.ltc','10.5');T('inv.acInA','18');T('alt.inA','50');Object.keys(c.arr).forEach(id=>T('arr.'+id+'.modVmax','600'));
+ T('bat.icAwg','2/0');T('bat.icCond','m105');T('bat.parFused','1');T('bat.batFuseA','150');T('bat.batFuseAic','20');T('bat.matched','1');
+ if(c.runs.dcdc){T('runs.dcdc.fuseA','60');T('runs.dcdc.awg','6');}if(c.runs.alt){T('runs.alt.fuseA','70');T('runs.alt.awg','6');}
+ c.ac.shoreFeed=Object.assign(c.ac.shoreFeed||{name:'Shore inlet to AC panel (feeder)',outlet:'0'},{awg:'10',brk:'30'});c.ac.invFeed=Object.assign(c.ac.invFeed||{name:'Inverter AC output to AC panel (feeder)',outlet:'0'},{awg:'12',brk:'20'});
+ P.example=true;P.exSeen=true;}
+function ck23Auto(){const P=ck22P();if(P.exSeen)return;let entered=false;try{entered=!!_ck22Eval().entered;}catch(e){entered=true;}if(entered||ck19Manual){P.exSeen=true;return;}ck23Example();try{save();}catch(e){}}
+function ck23Clear(){st.check={};ensureV18();const P=ck22P();P.lib={};P.est={};P.typed={};P.example=false;P.exSeen=true;ck19Manual=false;save();renderCheck();}
 
 function render(){renderTop();({overview:renderOverview,vehicle:renderVehicle,plan:()=>{$('planStyle').value=st.plan.style;renderPlan();$('p3bed').textContent='Lift bed: '+(st.plan.bedUp===false?'down':'up');$('p3bed').hidden=!st.plan.pieces.some(p=>p.type==='lift_bed');$('p3walls').textContent='Side wall: '+(st.plan.walls===false?'hidden':'see-through');render3D();},loads:renderLoads,battery:renderBattery,solar:renderSolar,modules:renderModules,equip:renderEquip,safety:renderSafety,power:renderPower,wiring:renderWiring,weight:renderWeight,water:renderWater,designs:renderDesigns,check:renderCheck,help:renderHelp,data:()=>{}})[view]();}
 
