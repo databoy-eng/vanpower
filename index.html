@@ -1512,7 +1512,7 @@ function ckSheet(){ensureV18();const E=ckEvaluate();if(!E.entered)return '<h2>De
 
 function validState(){const isO=o=>o&&typeof o==='object'&&!Array.isArray(o),isA=a=>Array.isArray(a)&&a.every(isO);if(!isA(st.loads)||!isA(st.safety)||!isA(st.equip)||!st.plan||!isA(st.plan.pieces))throw new Error('lists');['battery','station','array','ctl','vehicle','inv','drive','shore','runs','ac','water'].forEach(k=>{if(!isO(st[k]))throw new Error(k);});calc();runList();branchList();weightItems();invNeed();const keepV=view;try{['overview','battery','power','wiring','weight','water','check'].forEach(v=>{view=v;render();});}finally{view=keepV;}}
 
-// ===== v23: Check My Design, d7 layout with part pickers and a filled example (built on v22) (MPPT style, Pass / Fail) =====
+// ===== v24: Check My Design, d7 layout with part pickers and a filled example (built on v23) (MPPT style, Pass / Fail) =====
 // Generic pieces (status table, bar text, card renderer) are kept separate from the van rows so other check tools can reuse them.
 const CK19_ST={fail:{w:'Fail',i:'✕',c:'f'},ok:{w:'Pass',i:'✓',c:'p'},warn:{w:'Review',i:'!',c:'r'},need:{w:'Needs value',i:'?',c:'n'},hand:{w:'Hand check',i:'?',c:'n'},na:{w:'Does not apply',i:'–',c:'x'}};
 const ck19Kind=r=>r.st==='cv'?((r.miss&&r.miss.length)?'need':'hand'):r.st;
@@ -1775,9 +1775,13 @@ function ck23Example(){st.check={};ensureV18();ckCopy(false);const c=st.check,P=
  T('bat.icAwg','2/0');T('bat.icCond','m105');T('bat.parFused','1');T('bat.batFuseA','150');T('bat.batFuseAic','20');T('bat.matched','1');
  if(c.runs.dcdc){T('runs.dcdc.fuseA','60');T('runs.dcdc.awg','6');}if(c.runs.alt){T('runs.alt.fuseA','70');T('runs.alt.awg','6');}
  c.ac.shoreFeed=Object.assign(c.ac.shoreFeed||{name:'Shore inlet to AC panel (feeder)',outlet:'0'},{awg:'10',brk:'30'});c.ac.invFeed=Object.assign(c.ac.invFeed||{name:'Inverter AC output to AC panel (feeder)',outlet:'0'},{awg:'12',brk:'20'});
- P.example=true;P.exSeen=true;}
-function ck23Auto(){const P=ck22P();if(P.exSeen)return;let entered=false;try{entered=!!_ck22Eval().entered;}catch(e){entered=true;}if(entered||ck19Manual){P.exSeen=true;return;}ck23Example();try{save();}catch(e){}}
-function ck23Clear(){st.check={};ensureV18();const P=ck22P();P.lib={};P.est={};P.typed={};P.example=false;P.exSeen=true;ck19Manual=false;save();renderCheck();}
+ P.example=true;P.exSeen24=true;}
+// v24: the example also replaces a check that holds only values copied from the design (nothing typed or picked by hand)
+function ck24HandEntered(){const c=st.check||{},P=ck22P();if(Object.keys(P.typed).length)return true;if(Object.keys(P.lib).some(k=>P.lib[k]&&P.lib[k].id))return true;
+ const u=c.unconf||{};let hand=false;const walk=(o,pre)=>{if(hand||!o||typeof o!=='object')return;Object.keys(o).forEach(k=>{const v=o[k],p=pre?pre+'.'+k:k;if(v&&typeof v==='object')walk(v,p);else if(v!==''&&v!=null&&!/\.(name|outlet|type|coldU)$/.test(p)&&!u[p])hand=true;});};
+ ['sys','bat','inv','alt','shore','hw','runs','arr','ac'].forEach(k=>walk(c[k],k));return hand;}
+function ck23Auto(){const P=ck22P();if(P.exSeen24)return;if(ck24HandEntered()){P.exSeen24=true;return;}ck19Manual=false;ck23Example();try{save();}catch(e){}}
+function ck23Clear(){st.check={};ensureV18();const P=ck22P();P.lib={};P.est={};P.typed={};P.example=false;P.exSeen24=true;ck19Manual=false;save();renderCheck();}
 
 function render(){renderTop();({overview:renderOverview,vehicle:renderVehicle,plan:()=>{$('planStyle').value=st.plan.style;renderPlan();$('p3bed').textContent='Lift bed: '+(st.plan.bedUp===false?'down':'up');$('p3bed').hidden=!st.plan.pieces.some(p=>p.type==='lift_bed');$('p3walls').textContent='Side wall: '+(st.plan.walls===false?'hidden':'see-through');render3D();},loads:renderLoads,battery:renderBattery,solar:renderSolar,modules:renderModules,equip:renderEquip,safety:renderSafety,power:renderPower,wiring:renderWiring,weight:renderWeight,water:renderWater,designs:renderDesigns,check:renderCheck,help:renderHelp,data:()=>{}})[view]();}
 
