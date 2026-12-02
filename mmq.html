@@ -1,0 +1,243 @@
+<title>MMQ Advisor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: one phone-first column. Ask box at top, topic chips, then the answer area. */
+:root{
+  --bg:#f4f1ea; --surface:#fffdf8; --fg:#1f2421; --muted:#5c625d; --line:#ddd6c8;
+  --accent:#8a3b22; --accent-fg:#ffffff; --soft:#f3e6df; --warn:#8a4b00; --warn-soft:#fbefdc; --ok:#2d6a4f;
+  --display:"Fraunces", Georgia, serif; --body:"Atkinson Hyperlegible", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#151816; --surface:#1e2220; --fg:#ecebe6; --muted:#a6aba5; --line:#343a36;
+  --accent:#e8a07f; --accent-fg:#2a120a; --soft:#2f211b; --warn:#f0b35c; --warn-soft:#2e2414; --ok:#7cc4a0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#151816; --surface:#1e2220; --fg:#ecebe6; --muted:#a6aba5; --line:#343a36;
+  --accent:#e8a07f; --accent-fg:#2a120a; --soft:#2f211b; --warn:#f0b35c; --warn-soft:#2e2414; --ok:#7cc4a0; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 var(--body);margin:0}
+.wrap{max-width:680px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+h1{font:700 2rem/1.1 var(--display);margin:0;text-wrap:balance}
+h2{font:600 1.25rem/1.3 var(--display);margin:0;text-wrap:balance}
+p{margin:0}
+.lede{color:var(--muted)}
+form.ask{display:flex;gap:8px}
+.ask input{flex:1;min-width:0;font:inherit;padding:14px 16px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--fg)}
+.ask input:focus-visible{outline:none;border-color:var(--accent)}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--accent);color:var(--accent-fg);border:0;border-radius:12px;padding:14px 20px;font-weight:700;white-space:nowrap}
+.btn:focus-visible,.chip:focus-visible,.link:focus-visible,.alt:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:.95rem}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.list{display:grid;gap:8px}
+.alt{text-align:left;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:12px}
+.you{color:var(--muted);font-size:.95rem}
+.answer{white-space:pre-line}
+.tag{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.note{font-size:.88rem;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.helped{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.helped>span:first-child{flex-basis:100%}
+.miss{background:var(--warn-soft);border-color:transparent}
+.miss h2{color:var(--warn)}
+.link{display:inline-block;background:var(--accent);color:var(--accent-fg);text-decoration:none;border-radius:12px;padding:12px 18px;font-weight:700}
+.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent);border-radius:12px;padding:10px 16px}
+.thanks{color:var(--ok);font-weight:700}
+footer{font-size:.85rem;color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:8px">
+    <h1>MMQ Advisor</h1>
+    <p class="lede">Questions about building a home, for homeowners and owner-builders: the steps, permits and inspections, construction loans, budgets and your building team. Plain answers.</p>
+  </header>
+
+  <form class="ask" id="ask" autocomplete="off">
+    <label for="q" class="sr" style="position:absolute;left:-9999px">Your question</label>
+    <input id="q" type="text" placeholder="Type your question" enterkeyhint="search">
+    <button class="btn" type="submit">Ask</button>
+  </form>
+
+  <section style="display:grid;gap:10px" aria-label="Browse by topic">
+    <p class="tag">Or pick a topic</p>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="topicList" hidden></div>
+  </section>
+
+  <div id="out" aria-live="polite"></div>
+
+  <footer>General information only, not legal, financial or engineering advice. Rules vary by state and county: check with your local building department and lender. From MMQ Associates.</footer>
+</div>
+
+<script>
+const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScVJP3RfYzLwGldbQyma7-q9nRt6cZNqHVVx4WecVcoUhIk3A/viewform';
+const ENTRY = {asked:'1447370846', part:'1510539514', how:'2132902901'};
+const TOPICS = ['Everyday questions','Getting started','Owner-builder','Permits and inspections','Construction loans and draws','Budget and costs','Team and subcontractors','Plans and design','Land and lots','Other'];
+
+/* MMQ Advisor answer library v1. General, plain-language answers for homeowners and owner-builders.
+   Sourced figures: Building Advisor (draw schedules), houseplans.net (owner-builder). Everything else is
+   general construction practice, for Dr. Quijada to review before sharing. */
+const LIB = [
+ // Everyday questions (homeowners while the house is being built)
+ {t:'Everyday questions', q:'Can I visit the job site?', k:'visit site job see house walk check go look', a:'Usually yes, but arrange it with whoever runs the job first. A job site has open trenches, nails and heavy equipment, so wear closed shoes, watch for workers, and keep children close.'},
+ {t:'Everyday questions', q:'Why does nothing seem to be happening this week?', k:'nothing happening slow stopped delay week waiting idle nobody', a:'Some weeks are waiting weeks: waiting for an inspection, for concrete to cure, for materials to arrive, or for the next trade to be free. Ask for the schedule so you can see what the house is waiting on.'},
+ {t:'Everyday questions', q:'What happens if it rains?', k:'rain weather wet storm snow cold wind delay', a:'Rain can pause digging, concrete and roofing, and the schedule moves back. Once the roof and windows are in (often called "dried in"), most inside work can keep going in bad weather.'},
+ {t:'Everyday questions', q:'Can I make changes after building starts?', k:'change changes after start add move wall different mind change order', a:'Yes, but each change is written up as a change order with its cost and time. Changes cost the least on paper, before work starts. Moving a wall after framing costs far more than moving it on the plans. Some lenders will not pay for change orders, so you may pay those yourself.'},
+ {t:'Everyday questions', q:'How will I know the house is built right?', k:'built right quality check good sure correct', a:'The local building department inspects the work at key stages, and the lender\'s inspector checks progress before paying each draw. You can also walk the house at each stage with the plans and a list of questions.'},
+ {t:'Everyday questions', q:'When can we move in?', k:'move in when ready live finish done', a:'After the final inspection passes and the building department issues the certificate of occupancy. That paper says the house is safe to live in.'},
+ {t:'Everyday questions', q:'Who do I call if something is wrong?', k:'call wrong problem issue complaint who contact', a:'Call whoever runs the job: your builder, or yourself if you are the owner-builder, managing each subcontractor directly. Write the problem down with photos and the date.'},
+ {t:'Everyday questions', q:'What is a punch list?', k:'punch list final fix items walk through end finish', a:'A list of small things to fix near the end: paint touch-ups, a sticking door, a missing outlet cover. You walk the house, write them down, and they get fixed before the final payment.'},
+
+ // Getting started
+ {t:'Getting started', q:'Should I build new or buy an existing home?', k:'build new buy existing better worth cost compare', a:'Building lets you get exactly the layout and features you want, with new systems and often better energy use. It usually costs more up front and takes longer. Buying is faster, but you take the house as it is.'},
+ {t:'Getting started', q:'What are the steps from idea to move-in?', k:'steps process order sequence idea move start how build house phases', a:'1. Budget and financing: talk to a lender early.\n2. Land: find and check a lot.\n3. Plans: design, then stamped plans where required.\n4. Permit: submit plans to the building department.\n5. Build: site work, foundation, framing, rough-ins (plumbing, electrical, heating and cooling), insulation, drywall, finishes.\n6. Inspections at each stage.\n7. Final inspection and certificate of occupancy.\n8. Move in.'},
+ {t:'Getting started', q:'How long does it take to build a house?', k:'how long time take months build duration timeline', a:'It depends on the size of the house, weather, permits, the lender and how fast trades are available. Planning and permits can take months before building even starts. Ask your builder or lender for a written schedule for your house.'},
+ {t:'Getting started', q:'What do I need before I start?', k:'need before start first ready prepare begin', a:'A budget you can prove to a lender, a lot (or a plan to buy one), house plans, and a clear answer to who will run the job: a licensed builder, or you as owner-builder.'},
+ {t:'Getting started', q:'What is a custom home?', k:'custom home what mean', a:'A new house built to your own plans and choices, usually on your own lot, instead of picking from a builder\'s set models.'},
+
+ // Owner-builder
+ {t:'Owner-builder', q:'Can I build my own house without a contractor\'s license?', k:'license contractor without own build myself legal allowed owner builder exemption', a:'In many places, yes. A contractor\'s license is generally not needed to build your own home, but the rules come from your state and your local building department, and they differ. Check with them before you plan.'},
+ {t:'Owner-builder', q:'What is an owner-builder?', k:'owner builder what mean general contractor own', a:'The homeowner acts as the general contractor: pulls the permit, hires and schedules each trade, orders materials, books inspections and takes full responsibility for the result.'},
+ {t:'Owner-builder', q:'What does the owner-builder waiver mean?', k:'waiver sign responsibility form owner builder affidavit', a:'Some building departments ask you to sign a form saying you take full responsibility for the work. Read it carefully. Never pull an owner-builder permit for a job someone else is really running: if that builder does poor work, you have little recourse.'},
+ {t:'Owner-builder', q:'How much of my time does being an owner-builder take?', k:'time hours day much busy job work schedule', a:'Expect to spend an extra hour or two a day on general contractor tasks like scheduling subcontractors and coordinating inspections. Problems come up on every project, so problem-solving matters as much as time.'},
+ {t:'Owner-builder', q:'Can I do some of the work myself?', k:'do work myself diy own hands sweat equity electrical plumbing gas wiring', a:'Often yes, depending on local rules. Some trades, like electrical, plumbing and gas, may need a licensed person or extra permits and inspections. Ask your building department which work you may do yourself.'},
+ {t:'Owner-builder', q:'Is it harder to get a loan as an owner-builder?', k:'loan harder owner builder lender approve bank finance', a:'It can be. Many lenders prefer a licensed builder. Talk to several lenders early and ask what they require from an owner-builder.'},
+ {t:'Owner-builder', q:'What insurance do I need?', k:'insurance builders risk liability coverage policy', a:'Ask an insurance agent about builder\'s risk (covers the house while it is being built) and liability coverage, and require proof of insurance from every subcontractor. Your lender may require certain coverage.'},
+
+ // Permits and inspections
+ {t:'Permits and inspections', q:'Who pulls the building permit?', k:'pull permit who get apply building', a:'Whoever runs the job: the licensed builder, or you as owner-builder. You submit the plans to the local building department and pay the fees.'},
+ {t:'Permits and inspections', q:'Which inspections happen and when?', k:'inspections which when list stages schedule', a:'Your building department sets the list. Common ones are footing or foundation, framing, rough plumbing, electrical and heating and cooling, insulation, and a final inspection. Work cannot be covered up until it passes.'},
+ {t:'Permits and inspections', q:'What happens if an inspection fails?', k:'fail failed inspection red tag correction', a:'The inspector lists what to fix. You fix it and schedule a re-inspection. Work on that part waits until it passes.'},
+ {t:'Permits and inspections', q:'What is a certificate of occupancy?', k:'certificate occupancy co final', a:'The paper from the building department that says the house passed its final inspection and is safe to live in. Lenders usually need it before the last payment.'},
+ {t:'Permits and inspections', q:'What happens if I build without a permit?', k:'without permit unpermitted no permit illegal', a:'You can be stopped, fined, or made to open walls or tear out work. It can also cause trouble with insurance, loans and selling the house later. Always get the permit.'},
+ {t:'Permits and inspections', q:'How long does it take to get a permit?', k:'permit how long take wait approval review', a:'It varies by county and by how busy the building department is. Ask them for current review times when you apply.'},
+
+ // Construction loans and draws
+ {t:'Construction loans and draws', q:'How does a construction loan work?', k:'construction loan how work', a:'The lender does not hand you all the money at once. It pays in steps, called draws, as the work gets done. Many loans turn into a regular mortgage when the house is finished.'},
+ {t:'Construction loans and draws', q:'What is a draw schedule?', k:'draw schedule payments steps milestones', a:'The payment plan for the build. Each draw is paid when a stage is done, such as the foundation or rough framing. 5 to 7 draws is typical for a new house. Each payment should match the value of the work completed.'},
+ {t:'Construction loans and draws', q:'Does the bank inspect before paying?', k:'bank inspect inspector before pay draw check', a:'Usually yes. The lender sends an inspector to confirm the work is done before each draw, often for a fee. "Substantially complete" is the usual standard, so small loose ends do not hold up a draw.'},
+ {t:'Construction loans and draws', q:'What is retainage?', k:'retainage retention hold back held percent', a:'Part of each payment, often 5% to 10%, held back until the end so the job gets finished right.'},
+ {t:'Construction loans and draws', q:'What is a lien waiver?', k:'lien waiver release supplier sub claim', a:'A signed paper saying a contractor or supplier has been paid and gives up the right to put a claim (a lien) on your property for that work. Collect one with each payment. Without them, an unpaid supplier could claim against your house.'},
+ {t:'Construction loans and draws', q:'Will the bank pay for change orders?', k:'change order bank pay extra cost', a:'Not always. Some banks will not fund change orders, so you may have to pay them out of pocket. Ask your lender before you make changes.'},
+ {t:'Construction loans and draws', q:'What mistakes do owners make with draws?', k:'mistakes draws wrong avoid problems', a:'Paying at the start of a stage instead of when it is done, letting payments get ahead of the work, skipping lien waivers, and releasing the final payment before the punch list is finished.'},
+ {t:'Construction loans and draws', q:'What does the lender need from me?', k:'lender need documents require approve underwriting', a:'Usually plans, a detailed budget, a builder agreement or owner-builder approval, proof of income and credit, and an appraisal based on the plans. Requirements vary, so ask each lender for its list.'},
+
+ // Budget and costs
+ {t:'Budget and costs', q:'What goes into a detailed budget?', k:'budget detailed what goes include line items estimate', a:'Every part of the job: land, plans and permits, site work, foundation, framing, roofing, windows and doors, plumbing, electrical, heating and cooling, insulation, drywall, finishes, utilities hookups, and a contingency. Lenders use this list (a schedule of values) to set the draws.'},
+ {t:'Budget and costs', q:'Why do estimates come in higher than I expected?', k:'estimate estimates higher high expensive cost more than expected', a:'Owners often leave things out. Contractor estimates can run 20% to 25% higher than owner estimates. A detailed, line-by-line budget closes that gap.'},
+ {t:'Budget and costs', q:'What is a contingency?', k:'contingency extra cushion reserve unexpected', a:'Money set aside in the budget for surprises, like bad soil, price increases or a change you decide on. Lenders often want to see one.'},
+ {t:'Budget and costs', q:'How much does it cost to build a house?', k:'cost much price per square foot total', a:'It depends heavily on location, size, design, finishes and material prices at the time you build. Get current local bids on your plans instead of relying on national averages.'},
+ {t:'Budget and costs', q:'How do I keep costs down?', k:'save money keep costs down cheaper reduce', a:'Settle the plans before building starts, keep the house shape simple, avoid change orders, get several bids for each trade, and track every invoice against the budget.'},
+
+ // Team and subcontractors
+ {t:'Team and subcontractors', q:'Who is on the building team?', k:'team who people trades subcontractors', a:'Typically a designer or architect, sometimes an engineer and a surveyor, the lender, and trades such as excavation, concrete, framing, roofing, plumbing, electrical, heating and cooling, insulation, drywall, painting and flooring.'},
+ {t:'Team and subcontractors', q:'When do I need an engineer, architect or surveyor?', k:'engineer architect surveyor when need stamp', a:'A surveyor marks the lot lines and house location. An engineer designs structural parts like foundations and beams when the plans or site call for it. An architect or designer draws the house. Your building department decides which plans need a professional stamp.'},
+ {t:'Team and subcontractors', q:'How do I choose subcontractors?', k:'choose hire subcontractor sub trade pick find', a:'Get several written bids for the same scope, check licenses and insurance where required, ask for recent references, and get a written agreement with price, scope and schedule.'},
+ {t:'Team and subcontractors', q:'How do I schedule the trades?', k:'schedule trades order sequence who first next', a:'In build order: site work, foundation, framing, roofing and windows, then plumbing, electrical and heating and cooling rough-ins, inspections, insulation, drywall, then finishes. Each trade waits on the one before it and on passed inspections.'},
+ {t:'Team and subcontractors', q:'When do I pay subcontractors?', k:'pay subcontractors when payment sub', a:'Pay for work that is done, not work that has started, and get a lien waiver with each payment.'},
+
+ // Plans and design
+ {t:'Plans and design', q:'What are stamped plans?', k:'stamped plans stamp seal engineer architect', a:'Plans signed and sealed by a licensed engineer or architect, showing they meet code. Many building departments require stamps for structural parts or for the whole set.'},
+ {t:'Plans and design', q:'Who designs the house?', k:'design who draw plans designer architect drafter', a:'An architect, a home designer or drafter, or you can buy stock plans and have them adjusted. The plans then go through any required engineering and the building department review.'},
+ {t:'Plans and design', q:'Can I use stock house plans?', k:'stock plans buy online pre drawn', a:'Often yes, but they usually need changes for your lot, your local code and sometimes engineering for your area. Check with your building department.'},
+ {t:'Plans and design', q:'What should the plans include?', k:'plans include sheets set drawings', a:'Usually a site plan, floor plans, elevations, foundation plan, framing details, and electrical and plumbing layouts. Your building department has its own list of what it needs to see.'},
+
+ // Land and lots
+ {t:'Land and lots', q:'What should I check before buying a lot?', k:'check before buy lot land due diligence', a:'Zoning and what you are allowed to build, setbacks, utilities (water, sewer or septic, power), road access, flood zone, soil and slope, easements, and any HOA rules. Ask the county and a surveyor.'},
+ {t:'Land and lots', q:'What if the lot has no sewer?', k:'septic sewer no perc test well water', a:'You may need a septic system, which usually needs a soil test and a separate permit from the health department. Ask them before you buy.'},
+ {t:'Land and lots', q:'Can I get a loan for the land?', k:'land loan lot buy finance', a:'Some lenders make lot loans or roll the land into the construction loan. Owning the lot outright can help you qualify. Ask lenders how they handle land.'},
+
+ // Other
+ {t:'Other', q:'Is this legal or financial advice?', k:'legal financial advice lawyer attorney accountant', a:'No. These are general answers. Rules vary by state and county. Check with your local building department, your lender, and an attorney or accountant for your situation.'},
+ {t:'Other', q:'Who is MMQ Associates?', k:'mmq associates who company about', a:'MMQ Associates is a design-build company founded in 2003 by Dr. Manuel M. Quijada, which has worked on owner-builder home projects built to approved, stamped plans.'}
+];
+
+/* Matching */
+const STOP = new Set('a an the is are am i my me we our you your to of for in on at it its this that what whats how do does can could should would will be with and or if so why off up from into than just when where which about need want there get van'.split(' '));
+const SYN = {permits:'permit',permitted:'permit',inspector:'inspection',inspections:'inspection',inspect:'inspection',loans:'loan',mortgage:'loan',financing:'loan',finance:'loan',bank:'lender',lenders:'lender',draws:'draw',subcontractors:'subcontractor',subs:'subcontractor',sub:'subcontractor',trades:'subcontractor',contractor:'contractor',contractors:'contractor',builder:'builder',builders:'builder',lot:'land',lots:'land',property:'land',plans:'plan',blueprints:'plan',blueprint:'plan',drawings:'plan',costs:'cost',price:'cost',expensive:'cost',budget:'budget',weather:'rain',licence:'license',licensed:'license'};
+function tok(s){
+  return s.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9/\-]+/g,' ').split(' ')
+    .map(w=>w.replace(/^-+|-+$/g,'')).filter(w=>w && !STOP.has(w))
+    .map(w=>SYN[w]||(w.length>4?w.replace(/(ing|ed|es|s)$/,''):w)).map(w=>SYN[w]||w);
+}
+LIB.forEach(e=>{e.kt=new Set(tok(e.k));e.qt=new Set([...tok(e.q),...tok(e.t)]);});
+const DF={}; LIB.forEach(e=>new Set([...e.kt,...e.qt]).forEach(w=>DF[w]=(DF[w]||0)+1));
+const MAXIDF=Math.log(LIB.length+1);
+const idf=w=>DF[w]?Math.log((LIB.length+1)/DF[w]):MAXIDF;
+/* Score = share of the question's meaning (rare words weigh more) found in each answer's keywords. */
+function search(text){
+  const qt=[...new Set(tok(text))]; if(!qt.length) return [];
+  const total=qt.reduce((a,w)=>a+idf(w),0);
+  return LIB.map(e=>{let m=0;qt.forEach(w=>{if(e.kt.has(w))m+=idf(w);else if(e.qt.has(w))m+=0.6*idf(w);});return {e,s:m/total,b:m/total+0.05*qt.filter(w=>e.kt.has(w)).length/e.kt.size+(e.t==='Everyday questions'?0.02:0)}})
+    .filter(r=>r.s>0).sort((a,b)=>b.b-a.b);
+}
+
+/* Form link with the question filled in */
+function formLink(asked,part,how){
+  const p=new URLSearchParams({usp:'pp_url'});
+  if(asked) p.set('entry.'+ENTRY.asked,asked);
+  if(part) p.set('entry.'+ENTRY.part,part);
+  if(how) p.set('entry.'+ENTRY.how,how);
+  return FORM+'?'+p.toString();
+}
+
+/* Rendering */
+const out=document.getElementById('out');
+function el(tag,attrs,...kids){const n=document.createElement(tag);Object.entries(attrs||{}).forEach(([k,v])=>{if(k==='class')n.className=v;else if(k.startsWith('on'))n[k]=v;else n.setAttribute(k,v)});kids.flat().forEach(c=>n.append(c));return n;}
+
+function showAnswer(e,asked,others){
+  const helped=el('div',{class:'helped'},
+    el('span',{},'Did this answer your question?'),
+    el('button',{class:'ghost',type:'button',onclick:()=>{helped.replaceChildren(el('span',{class:'thanks'},'Great, glad it helped.'))}},'Yes'),
+    el('button',{class:'ghost',type:'button',onclick:()=>{helped.replaceWith(missCard(asked||e.q,e.t,'Partly answered',true))}},'No'));
+  const card=el('article',{class:'card'},
+    asked?el('p',{class:'you'},'You asked: ',asked):'',
+    el('p',{class:'tag'},e.t),
+    el('h2',{},e.q),
+    el('p',{class:'answer'},e.a),
+    helped,
+    el('p',{class:'note'},'General information, not legal or financial advice. Rules vary by state and county: check with your local building department and lender.'));
+  const box=el('div',{style:'display:grid;gap:12px'},card);
+  if(others&&others.length){
+    box.append(el('p',{class:'tag'},'Related questions'),el('div',{class:'list'},others.map(o=>el('button',{class:'alt',type:'button',onclick:()=>showAnswer(o,asked,null)},o.q))));
+  }
+  out.replaceChildren(box);
+  card.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function missCard(asked,part,how,inline){
+  return el('div',{class:'card miss'},
+    el('h2',{},inline?'Sorry it missed.':'I can\'t answer that yet.'),
+    el('p',{},'Please send your question with this short form. Your question is already filled in, so it only takes a moment. The answer will be added to the advisor.'),
+    el('p',{},el('a',{class:'link',href:formLink(asked,part,how),target:'_blank',rel:'noopener'},'Open the form')),
+    el('p',{class:'note'},'General information only. Rules vary by state and county.'));
+}
+
+function ask(text){
+  text=text.trim(); if(!text) return;
+  const r=search(text);
+  if(!r.length || r[0].s<0.5){ out.replaceChildren(el('div',{style:'display:grid;gap:12px'},el('p',{class:'you'},'You asked: '+text),missCard(text,'','Didn\'t answer',false))); return; }
+  const best=r[0];
+  const others=r.slice(1,4).filter(x=>x.s>=best.s*0.7).map(x=>x.e);
+  showAnswer(best.e,text,others);
+}
+
+document.getElementById('ask').onsubmit=ev=>{ev.preventDefault();ask(document.getElementById('q').value);};
+
+/* Topic browsing */
+const chips=document.getElementById('chips'), list=document.getElementById('topicList');
+TOPICS.forEach(t=>{
+  const b=el('button',{class:'chip',type:'button','aria-pressed':'false',onclick:()=>{
+    const on=b.getAttribute('aria-pressed')==='true';
+    chips.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed','false'));
+    if(on){list.hidden=true;return;}
+    b.setAttribute('aria-pressed','true');
+    list.replaceChildren(...LIB.filter(e=>e.t===t).map(e=>el('button',{class:'alt',type:'button',onclick:()=>showAnswer(e,'',null)},e.q)),
+      el('a',{class:'alt',href:formLink('',t,''),target:'_blank',rel:'noopener',style:'text-decoration:none'},'My question is not here'));
+    list.hidden=false;
+  }},t);
+  chips.append(b);
+});
+</script>
