@@ -1,0 +1,224 @@
+<title>Van Power Advisor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: one phone-first column. Ask box at top, topic chips, then the answer area. */
+:root{
+  --bg:#f4f1ea; --surface:#fffdf8; --fg:#1f2421; --muted:#5c625d; --line:#ddd6c8;
+  --accent:#1f5f7a; --accent-fg:#ffffff; --soft:#e7eef0; --warn:#8a4b00; --warn-soft:#fbefdc; --ok:#2d6a4f;
+  --display:"Fraunces", Georgia, serif; --body:"Atkinson Hyperlegible", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#151816; --surface:#1e2220; --fg:#ecebe6; --muted:#a6aba5; --line:#343a36;
+  --accent:#7fc3dc; --accent-fg:#0d1a20; --soft:#1f2c31; --warn:#f0b35c; --warn-soft:#2e2414; --ok:#7cc4a0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#151816; --surface:#1e2220; --fg:#ecebe6; --muted:#a6aba5; --line:#343a36;
+  --accent:#7fc3dc; --accent-fg:#0d1a20; --soft:#1f2c31; --warn:#f0b35c; --warn-soft:#2e2414; --ok:#7cc4a0; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 var(--body);margin:0}
+.wrap{max-width:680px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+h1{font:700 2rem/1.1 var(--display);margin:0;text-wrap:balance}
+h2{font:600 1.25rem/1.3 var(--display);margin:0;text-wrap:balance}
+p{margin:0}
+.lede{color:var(--muted)}
+form.ask{display:flex;gap:8px}
+.ask input{flex:1;min-width:0;font:inherit;padding:14px 16px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--fg)}
+.ask input:focus-visible{outline:none;border-color:var(--accent)}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--accent);color:var(--accent-fg);border:0;border-radius:12px;padding:14px 20px;font-weight:700;white-space:nowrap}
+.btn:focus-visible,.chip:focus-visible,.link:focus-visible,.alt:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:.95rem}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.list{display:grid;gap:8px}
+.alt{text-align:left;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:12px}
+.you{color:var(--muted);font-size:.95rem}
+.answer{white-space:pre-line}
+.tag{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.note{font-size:.88rem;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.helped{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.helped>span:first-child{flex-basis:100%}
+.miss{background:var(--warn-soft);border-color:transparent}
+.miss h2{color:var(--warn)}
+.link{display:inline-block;background:var(--accent);color:var(--accent-fg);text-decoration:none;border-radius:12px;padding:12px 18px;font-weight:700}
+.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent);border-radius:12px;padding:10px 16px}
+.thanks{color:var(--ok);font-weight:700}
+footer{font-size:.85rem;color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:8px">
+    <h1>Van Power Advisor</h1>
+    <p class="lede">Ask anything about your van's solar, batteries, wiring, inverter or charging. Plain answers, from the Van Power Designer.</p>
+  </header>
+
+  <form class="ask" id="ask" autocomplete="off">
+    <label for="q" class="sr" style="position:absolute;left:-9999px">Your question</label>
+    <input id="q" type="text" placeholder="Type your question" enterkeyhint="search">
+    <button class="btn" type="submit">Ask</button>
+  </form>
+
+  <section style="display:grid;gap:10px" aria-label="Browse by topic">
+    <p class="tag">Or pick a topic</p>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="topicList" hidden></div>
+  </section>
+
+  <div id="out" aria-live="polite"></div>
+
+  <footer>Planning help only. The numbers are estimates and rules of thumb. Have a qualified electrician review the final design.</footer>
+</div>
+
+<script>
+const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdTdz4okptTGjgIDN4GeIpfugnx07s19pjoGZ0qR20WsOKWFQ/viewform';
+const ENTRY = {asked:'249717900', part:'657894893', how:'478050882'};
+const TOPICS = ['Solar panels','Batteries','Wiring and fuses','Inverter and outlets','Charging while driving','Other'];
+
+/* Answer library. Every answer comes from Van Power Designer v24 or its User Guide v3. */
+const LIB = [
+ // Solar panels
+ {t:'Solar panels', q:'What are peak sun hours?', k:'peak sun hours hour daily sun', a:'Hours of full-strength sun per day, averaged. About 4 to 6 in summer and 2 to 3 in winter in much of the US.\n\nThe app plans solar for both summer and winter, so you can see the difference.'},
+ {t:'Solar panels', q:'What do Voc, Vmp, Isc and Imp mean on a panel label?', k:'voc vmp isc imp label rating specs datasheet open circuit short circuit', a:'They are the panel\'s label values, measured at standard test conditions.\n\nVoc: voltage with nothing connected. It sets the highest voltage the charge controller will see.\nIsc: the most current the panel can push. It sets the solar wire and fuse size.\nVmp and Imp: voltage and current at the panel\'s best working point in full sun.'},
+ {t:'Solar panels', q:'Why does panel voltage go up when it is cold?', k:'cold morning voltage temperature coefficient winter freezing controller limit damage', a:'Panel voltage rises as the cells get colder. The temperature coefficient on the datasheet says how much.\n\nPanels in series must stay under the charge controller\'s maximum voltage on the coldest morning, or the controller can be damaged. For example, 100 V on a SmartSolar 100/xx and 150 V on a 150/xx.\n\nEnter your coldest temperature in the app so it can check this.'},
+ {t:'Solar panels', q:'What is the difference between series and parallel?', k:'series parallel wire panels together connect string', a:'Series adds voltage, with the same current.\nParallel adds current, with the same voltage.'},
+ {t:'Solar panels', q:'What does an MPPT charge controller do?', k:'mppt charge controller regulator what does 150/45 100/30 victron smartsolar', a:'It turns the solar panels\' higher voltage into the right charging voltage for the battery, getting the most power out of the panels.\n\nIts amp rating is on the battery side. A 150/45 can take up to 150 V from the panels and put out up to 45 A to the battery.'},
+ {t:'Solar panels', q:'How are solar wires and fuses sized?', k:'solar wire fuse size sizing pv breaker isc 125', a:'The solar circuit current is the panel Isc times 1.25. Wires and fuses are then sized at 125% of that.\n\nThe app sizes the solar wire for you, including a correction for a hot roof.'},
+ {t:'Solar panels', q:'Do I need a string fuse?', k:'string fuse strings parallel combiner', a:'A string fuse is usually needed when 3 or more strings are in parallel. It must not be larger than the panel\'s maximum series fuse rating.\n\nThe app needs the panel Isc to check string fusing.'},
+ {t:'Solar panels', q:'How much solar do I need?', k:'how much many solar need size panels number watts roof enough', a:'Start on the Energy Budget screen to list what you will run each day. Then the Solar & Controller screen shows how much your panels make in summer and winter, and the Vehicle & Roof screen checks that they fit on your roof.'},
+
+ // Batteries
+ {t:'Batteries', q:'What is the difference between Wh and Ah?', k:'wh ah watt hour amp hour difference capacity energy', a:'Wh (watt-hour) is energy. A 20 W light on for 5 hours uses 100 Wh. Daily use and battery size are both in Wh.\n\nAh (amp-hour) is battery capacity at its voltage. 300 Ah at 12.8 V stores 3,840 Wh.'},
+ {t:'Batteries', q:'What is a LiFePO4 battery?', k:'lifepo4 lithium iron phosphate battery type best which', a:'Lithium iron phosphate, the usual van battery. It is light, long-lived and safe, but it must not be charged below freezing.\n\nIt is 12.8 V nominal for 4 cells in series.'},
+ {t:'Batteries', q:'What is a BMS?', k:'bms battery management system protection board limits shut off', a:'The battery\'s built-in protection board. It shuts the battery off when current, voltage or temperature are outside its limits.\n\nThe BMS sets the real limits: continuous discharge, surge, charge current, and no charging below 0 °C (32 °F). The app checks your loads and chargers against them, so enter the values from your battery\'s datasheet.'},
+ {t:'Batteries', q:'Can I charge a lithium battery in the cold?', k:'charge cold freezing winter below zero 32 temperature lithium heat low temperature cutoff', a:'No. A LiFePO4 battery must not be charged below 0 °C (32 °F). The BMS low-temperature cutoff stops charging when it is too cold.\n\nEnter the coldest temperature where you will travel. The app will not pass the cold check until you do.'},
+ {t:'Batteries', q:'How big a battery do I need?', k:'battery size big how many ah need capacity enough days last long lasts run time', a:'List what you will run on the Energy Budget screen. The Battery screen then shows how long your battery lasts and checks it against your loads, chargers and the BMS limits.'},
+ {t:'Batteries', q:'How much current can a lithium battery put into a short?', k:'short circuit current lithium thousands amps fault', a:'A lithium bank can deliver thousands of amps into a short. Many makers do not publish the number.\n\nWhen the maker does not give it, the app uses an estimate (100 x Ah per battery) and shows Review, not Pass, until you enter the real value.'},
+ {t:'Batteries', q:'What is a shunt or battery monitor?', k:'shunt battery monitor state of charge percent meter', a:'It measures every amp in and out, so you see the true state of charge.'},
+
+ // Wiring and fuses
+ {t:'Wiring and fuses', q:'What do wire sizes like 4 AWG and 4/0 mean?', k:'awg wire size gauge thick thin 4/0 2/0 cable', a:'AWG is wire size. A smaller number means a thicker wire. 4/0 is very thick, 14 is thin.'},
+ {t:'Wiring and fuses', q:'Why are the battery and inverter cables so big?', k:'big cable thick battery inverter why large 2/0 4/0 short run wire cable size', a:'At 12 V a small voltage drop is a big percentage, and the length counts both wires, out and back.\n\nThe app keeps important runs at 3% drop or less. That is why battery and inverter cables are large (2/0 or 4/0 AWG) even for short runs.'},
+ {t:'Wiring and fuses', q:'What is voltage drop?', k:'voltage drop loss lost long wire percent 3', a:'Voltage lost in a wire. Long or thin wire loses more. Keep it at about 3% or less.\n\nAt 12 V a small drop is a big percentage, and the length counts both wires, out and back.'},
+ {t:'Wiring and fuses', q:'What wire should I use?', k:'wire type which marine tinned copper 105 ampacity rating', a:'Vans usually use tinned copper marine wire rated 105 °C.\n\nAmpacity (the most current a wire can carry safely) goes down in the engine space and when wires are bundled. The app uses ABYC E-11 values with those factors, so enter the real cable type, bundle count and location.'},
+ {t:'Wiring and fuses', q:'What is ampacity?', k:'ampacity carry current overheat rating', a:'The most current a wire can carry safely without overheating. It goes down in the engine space and when wires are bundled.'},
+ {t:'Wiring and fuses', q:'What is a Class T fuse and why use it?', k:'class t fuse main battery fuse which fuse goes on battery', a:'A fast fuse that can safely stop the huge current a lithium battery can deliver in a short circuit. It goes right at the battery.\n\nClass T fuses are rated 20,000 A at 125 V DC. That is why Class T is the usual main fuse for lithium.'},
+ {t:'Wiring and fuses', q:'What is a fuse interrupting rating (AIC)?', k:'aic interrupting rating fault current fuse open safely', a:'The largest fault current a fuse can open safely, at a stated DC voltage.\n\nThe main battery fuse must have an interrupting rating above the battery\'s short-circuit current.'},
+ {t:'Wiring and fuses', q:'How close to the battery does the fuse go?', k:'fuse distance close battery busbar inches 7 72 where put', a:'ABYC E-11 wants the fuse within 7 in of the battery or busbar it protects, or up to 72 in if the cable is sheathed the whole way.\n\nThe app checks the planned fuse distance on every cable card.'},
+ {t:'Wiring and fuses', q:'Can I use regular house breakers on the 12 V side?', k:'house breaker ac breaker dc side regular home 12v arc', a:'No. DC has no zero crossing, so an arc does not go out by itself.\n\nUse fuses and breakers rated for DC at the system voltage. AC-only breakers are not safe on the DC side.'},
+ {t:'Wiring and fuses', q:'What is a busbar?', k:'busbar bus bar connect positive negative', a:'A metal bar where many cables connect, one for positive and one for negative.'},
+ {t:'Wiring and fuses', q:'Which electrical code applies to a van?', k:'code nec abyc inspection rules legal 551 e-11 standard', a:'Most DIY vans have no required inspection. NEC Article 551 covers RVs (the 120 V side), and ABYC E-11 is widely used for the 12 V side. Local rules vary.\n\nThe app checks against these rules. It is a planning tool, not an inspection.'},
+
+ // Inverter and outlets
+ {t:'Inverter and outlets', q:'What does an inverter do?', k:'inverter what does 120v ac plugs outlets continuous surge watts', a:'It turns battery DC into 120 V AC for normal plugs.\n\nContinuous watts is what it can run all day. Surge is a short burst for motor start-up.'},
+ {t:'Inverter and outlets', q:'How big an inverter do I need?', k:'inverter size big how much many watts need enough', a:'List what you will run on the Energy Budget screen. The Inverter & Charging screen then checks the inverter\'s continuous and surge watts against your loads, and its current at low battery voltage against the battery and cables.'},
+ {t:'Inverter and outlets', q:'Do I need a pure sine wave inverter?', k:'pure sine wave modified inverter clean', a:'Pure sine wave is clean AC, like a wall outlet. It is needed for motors, chargers and electronics.'},
+ {t:'Inverter and outlets', q:'Does the inverter use power when nothing is plugged in?', k:'standby idle draw inverter on nothing plugged waste', a:'Yes. Standby (idle) draw is the power an inverter uses just being on. Switch it off when not in use.\n\nThe app asks how many hours a day it stays on with nothing running, and adds that to your daily use.'},
+ {t:'Inverter and outlets', q:'Can I run an air conditioner, microwave or induction cooktop?', k:'air conditioner ac microwave induction cooktop stove heavy appliance run', a:'They are big loads. In the app they are on/off options and are not counted by default.\n\nTurn one on in the Energy Budget screen to see how it changes your battery, solar and inverter size.'},
+ {t:'Inverter and outlets', q:'What is shore power?', k:'shore power campground plug house outlet inlet 30a', a:'Plugging into a campground or house outlet to charge the battery.\n\nThe app checks the shore inlet (30 A or 15 A) against your loads, including the largest appliance.'},
+ {t:'Inverter and outlets', q:'How are the 120 V outlets protected?', k:'gfci outlet 120v ac panel protected circuit', a:'The app plans an AC panel with 20 A GFCI outlet circuits, and checks the transfer switch and AC panel ratings.'},
+
+ // Charging while driving
+ {t:'Charging while driving', q:'What is a DC-DC charger?', k:'dc-dc dc dc charger b2b battery to battery alternator charge driving', a:'It charges the house battery from the engine\'s alternator while you drive, and protects the alternator and starter battery.'},
+ {t:'Charging while driving', q:'Can I connect the alternator straight to the lithium battery?', k:'alternator straight direct connect hook wire lithium without dc-dc isolator', a:'A DC-DC charger between the starter battery and the house battery is used instead.\n\nA lithium bank can draw more than the alternator can supply for long. A sudden BMS shut-off can also cause a voltage spike on the alternator. The DC-DC charger protects both.'},
+ {t:'Charging while driving', q:'What is a smart alternator?', k:'smart alternator modern variable voltage newer van', a:'A modern alternator whose voltage changes with engine load. It needs a DC-DC charger made for it.'},
+ {t:'Charging while driving', q:'How much does driving charge my battery?', k:'driving charge how much hours drive alternator amps', a:'Enter your DC-DC charger output and hours of driving per day on the Inverter & Charging screen. The app adds that charge to your daily energy and checks it against the alternator and battery limits.'},
+
+ // Other
+ {t:'Other', q:'What is payload?', k:'payload weight carry sticker door', a:'How much weight the van can carry: people, build, water and gear. It is on the door-jamb sticker.\n\nThe app\'s Weight screen adds up your build against it.'},
+ {t:'Other', q:'What are GVWR and GAWR?', k:'gvwr gawr gross weight axle rating', a:'Gross vehicle weight rating (the whole van, loaded) and gross axle weight rating (each axle). Never exceed either.'},
+ {t:'Other', q:'What is gray water?', k:'gray grey water sink shower tank', a:'Used water from the sink and shower, held in its own tank.'},
+ {t:'Other', q:'What is Check My Design?', k:'check my design parts pick brand model test', a:'A screen in the Van Power Designer that checks every part you plan to buy against the whole system: battery, inverter, solar, chargers and every cable and fuse. Changing one part re-checks everything.\n\nPick the Brand and Model and the datasheet numbers fill in. Fix every red Fail, then fill in the missing values.'},
+ {t:'Other', q:'Where do I start in the Van Power Designer?', k:'start begin how use app designer first step', a:'1. Vehicle & Roof: pick your van.\n2. Energy Budget: list what you will run.\n3. Battery, Solar & Controller, and Inverter & Charging: see the sizes.\n4. Wiring & Fuses: cable and fuse sizes.\n5. Check My Design: check the real parts you plan to buy.'},
+ {t:'Other', q:'Where do I buy the parts?', k:'buy purchase where parts price cost shop store order list', a:'The Parts List screen in the Van Power Designer lists every part in your design, with prices and the date each price was checked. The Recommended Modules screen compares solar panels with pros and cons.'},
+ {t:'Other', q:'Is this an inspection?', k:'inspection approved safe certified electrician review official', a:'No. It is a planning tool. The numbers are estimates and rules of thumb. Have a qualified electrician review the final design.'}
+];
+
+/* Matching */
+const STOP = new Set('a an the is are am i my me we our you your to of for in on at it its this that what whats how do does can could should would will be with and or if so why off up from into than just when where which about need want there get van'.split(' '));
+const SYN = {panel:'solar',panels:'solar',pv:'solar',sun:'solar',module:'solar',modules:'solar',cable:'wire',cables:'wire',wiring:'wire',gauge:'awg',breaker:'fuse',breakers:'fuse',fuses:'fuse',lithium:'lifepo4',batteries:'battery',freezing:'cold',winter:'cold',alternator:'alternator',outlet:'outlet',outlets:'outlet',plug:'outlet',plugs:'outlet',aircon:'air',conditioner:'air',ac:'air',drive:'driving',charging:'charge',charger:'charge',chargers:'charge'};
+function tok(s){
+  return s.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9/\-]+/g,' ').split(' ')
+    .map(w=>w.replace(/^-+|-+$/g,'')).filter(w=>w && !STOP.has(w))
+    .map(w=>SYN[w]||(w.length>4?w.replace(/(ing|ed|es|s)$/,''):w)).map(w=>SYN[w]||w);
+}
+LIB.forEach(e=>{e.kt=new Set(tok(e.k+' '+e.t));e.qt=new Set(tok(e.q));});
+const DF={}; LIB.forEach(e=>new Set([...e.kt,...e.qt]).forEach(w=>DF[w]=(DF[w]||0)+1));
+const MAXIDF=Math.log(LIB.length+1);
+const idf=w=>DF[w]?Math.log((LIB.length+1)/DF[w]):MAXIDF;
+/* Score = share of the question's meaning (rare words weigh more) found in each answer's keywords. */
+function search(text){
+  const qt=[...new Set(tok(text))]; if(!qt.length) return [];
+  const total=qt.reduce((a,w)=>a+idf(w),0);
+  return LIB.map(e=>{let m=0;qt.forEach(w=>{if(e.kt.has(w))m+=idf(w);else if(e.qt.has(w))m+=0.6*idf(w);});return {e,s:m/total,b:m/total+0.05*qt.filter(w=>e.kt.has(w)).length/e.kt.size}})
+    .filter(r=>r.s>0).sort((a,b)=>b.b-a.b);
+}
+
+/* Form link with the question filled in */
+function formLink(asked,part,how){
+  const p=new URLSearchParams({usp:'pp_url'});
+  if(asked) p.set('entry.'+ENTRY.asked,asked);
+  if(part) p.set('entry.'+ENTRY.part,part);
+  if(how) p.set('entry.'+ENTRY.how,how);
+  return FORM+'?'+p.toString();
+}
+
+/* Rendering */
+const out=document.getElementById('out');
+function el(tag,attrs,...kids){const n=document.createElement(tag);Object.entries(attrs||{}).forEach(([k,v])=>{if(k==='class')n.className=v;else if(k.startsWith('on'))n[k]=v;else n.setAttribute(k,v)});kids.flat().forEach(c=>n.append(c));return n;}
+
+function showAnswer(e,asked,others){
+  const helped=el('div',{class:'helped'},
+    el('span',{},'Did this answer your question?'),
+    el('button',{class:'ghost',type:'button',onclick:()=>{helped.replaceChildren(el('span',{class:'thanks'},'Great, glad it helped.'))}},'Yes'),
+    el('button',{class:'ghost',type:'button',onclick:()=>{helped.replaceWith(missCard(asked||e.q,e.t,'Partly answered',true))}},'No'));
+  const card=el('article',{class:'card'},
+    asked?el('p',{class:'you'},'You asked: ',asked):'',
+    el('p',{class:'tag'},e.t),
+    el('h2',{},e.q),
+    el('p',{class:'answer'},e.a),
+    helped,
+    el('p',{class:'note'},'From the Van Power Designer and its User Guide. Planning help only: have a qualified electrician review the final design.'));
+  const box=el('div',{style:'display:grid;gap:12px'},card);
+  if(others&&others.length){
+    box.append(el('p',{class:'tag'},'Related questions'),el('div',{class:'list'},others.map(o=>el('button',{class:'alt',type:'button',onclick:()=>showAnswer(o,asked,null)},o.q))));
+  }
+  out.replaceChildren(box);
+  card.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function missCard(asked,part,how,inline){
+  return el('div',{class:'card miss'},
+    el('h2',{},inline?'Sorry it missed.':'I can\'t answer that yet.'),
+    el('p',{},'Please send your question with this short form. Your question is already filled in, so it only takes a moment. The answer will be added to the advisor.'),
+    el('p',{},el('a',{class:'link',href:formLink(asked,part,how),target:'_blank',rel:'noopener'},'Open the form')),
+    el('p',{class:'note'},'Planning help only: have a qualified electrician review the final design.'));
+}
+
+function ask(text){
+  text=text.trim(); if(!text) return;
+  const r=search(text);
+  if(!r.length || r[0].s<0.5){ out.replaceChildren(el('div',{style:'display:grid;gap:12px'},el('p',{class:'you'},'You asked: '+text),missCard(text,'','Didn\'t answer',false))); return; }
+  const best=r[0];
+  const others=r.slice(1,4).filter(x=>x.s>=best.s*0.7).map(x=>x.e);
+  showAnswer(best.e,text,others);
+}
+
+document.getElementById('ask').onsubmit=ev=>{ev.preventDefault();ask(document.getElementById('q').value);};
+
+/* Topic browsing */
+const chips=document.getElementById('chips'), list=document.getElementById('topicList');
+TOPICS.forEach(t=>{
+  const b=el('button',{class:'chip',type:'button','aria-pressed':'false',onclick:()=>{
+    const on=b.getAttribute('aria-pressed')==='true';
+    chips.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed','false'));
+    if(on){list.hidden=true;return;}
+    b.setAttribute('aria-pressed','true');
+    list.replaceChildren(...LIB.filter(e=>e.t===t).map(e=>el('button',{class:'alt',type:'button',onclick:()=>showAnswer(e,'',null)},e.q)),
+      el('a',{class:'alt',href:formLink('',t,''),target:'_blank',rel:'noopener',style:'text-decoration:none'},'My question is not here'));
+    list.hidden=false;
+  }},t);
+  chips.append(b);
+});
+</script>
